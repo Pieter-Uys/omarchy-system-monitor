@@ -35,12 +35,19 @@ repo=$(manifest homepage < manifest.json)
 # The marketplace only accepts the repository's current HEAD, so main must be pushed as it is.
 [[ $(git branch --show-current) == main ]] || fail "switch to main first"
 [[ -z $(git status --porcelain) ]] || fail "there are uncommitted changes"
-git fetch --quiet --tags origin main || fail "couldn't fetch origin"
+# Only the commit IDs are read from GitHub; no code is downloaded.
 commit=$(git rev-parse HEAD)
-[[ $commit == "$(git rev-parse origin/main)" ]] || fail "main and origin/main differ; push or pull first"
+remote=$(git ls-remote origin refs/heads/main "refs/tags/v$version" "refs/tags/v$version^{}") || fail "couldn't read origin"
+remote_id() {
+  local ref=$1
+  awk -v ref="$ref" '$2 == ref { print $1 }' <<< "$remote"
+}
+[[ $commit == "$(remote_id refs/heads/main)" ]] || fail "main and GitHub's main differ; push or pull first"
 
 # A new commit under an already released version would list two different things as one.
-tagged=$(git rev-parse --quiet --verify "v$version^{commit}" || true)
+# An annotated tag's commit is listed under ^{}.
+tagged=$(remote_id "refs/tags/v$version^{}")
+tagged=${tagged:-$(remote_id "refs/tags/v$version")}
 [[ -z $tagged || $tagged == "$commit" ]] || fail "v$version is already tagged on another commit; bump the version"
 
 listed=$(gh api "repos/$market/contents/registry.json" -H "Accept: application/vnd.github.raw" | node -e '
