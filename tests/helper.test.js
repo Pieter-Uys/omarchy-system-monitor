@@ -130,6 +130,20 @@ test("--top marks your own process as stoppable", () => {
   })
 })
 
+// Guards: a process another user owns is never offered for stopping.
+test("--top never marks another user's process as stoppable", t => {
+  // PID 2 is the kernel's kthreadd, owned by root. It is only listed here, never signalled.
+  let reason = ""
+  if (process.getuid() === 0) reason = "running as root, which owns kthreadd"
+  else if (readComm(2) !== "kthreadd") reason = "kthreadd isn't visible as PID 2"
+  if (reason) {
+    assert.ok(!process.env.CI, `this test must run in CI: ${reason}`)
+    return t.skip(reason)
+  }
+  const r = run(["--top"], [HEADER, "", HEADER, row(2, perCore(0.1), "0.1", "kthreadd")].join("\n"))
+  assert.strictEqual(r.stdout, "proc\t2\t0.1\t0\t0\t0\tkthreadd\n")
+})
+
 // Runs fn with a copy of bash started under the given file name, which becomes its comm
 // (cut to 15 characters, as the kernel does). bash rather than sleep, because sleep can be
 // one binary shared by many commands that picks which to be from its own name.
@@ -146,8 +160,11 @@ function withNamedProcess(file, fn) {
   }
 }
 
+// Guards: no button or --kill can end a process the desktop session depends on.
 test("a critical desktop process can't be listed as stoppable or stopped", () => {
-  const critical = ["Hyprland", "start-hyprland", "quickshell", "hyprlock", "hypridle", "gnome-keyring-daemon"]
+  const critical = ["Hyprland", "start-hyprland", "quickshell", "hyprlock", "hypridle", "gnome-keyring-daemon",
+    "Xwayland", "dbus-broker", "dbus-broker-launch", "pipewire", "pipewire-pulse", "systemd", "(sd-pam)",
+    "uwsm-app", "wireplumber", "xdg-desktop-portal"]
   for (const file of critical) {
     withNamedProcess(file, pid => {
       const comm = file.slice(0, 15)

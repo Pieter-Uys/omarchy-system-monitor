@@ -54,9 +54,10 @@ test("no swap reads as zero total", () => {
   assert.strictEqual(r.swapTotalKb, 0)
 })
 
+// Guards: a runaway sample is cut off at 64 lines, and nothing before that is lost.
 test("bounds the number of lines parsed", () => {
-  const raw = Array.from({ length: 1000 }, (_, i) => `k${String.fromCharCode(97 + (i % 26))}\t${i}`).join("\n")
-  assert.ok(Object.keys(M.parseSample(raw)).length <= 26)
+  const lines = Array(63).fill("filler\t0").concat("last\t1", "toolate\t1")
+  assert.deepStrictEqual(Object.keys(M.parseSample(lines.join("\n"))), ["filler", "last"])
 })
 
 test("markup-shaped process names stay inert strings and are bounded", () => {
@@ -86,6 +87,12 @@ test("strips control characters and rejects bad rows", () => {
 test("caps the process list it reads", () => {
   const raw = Array.from({ length: 4100 }, (_, i) => `proc\t${i + 1}\t1\t1\t0\t0\tp${i}`).join("\n")
   assert.strictEqual(M.parseProcs(raw).length, 4000)
+})
+
+// Guards: a runaway process list is cut off at 4001 lines, and nothing before that is lost.
+test("bounds the number of process lines parsed", () => {
+  const lines = Array(4000).fill("rejected").concat("proc\t1\t1\t1\t0\t0\tlast", "proc\t2\t1\t1\t0\t0\ttoolate")
+  assert.deepStrictEqual(Array.from(M.parseProcs(lines.join("\n")), p => p.name), ["last"])
 })
 
 const proc = (pid, name, cpu, memKb, killable = true) => ({ pid, start: String(pid * 10), name, cpu, memKb, killable })
@@ -142,9 +149,10 @@ test("label cycling and interval clamping", () => {
   assert.strictEqual(M.intervalMs("junk"), 3000)
 })
 
-test("levels", () => {
-  assert.strictEqual(M.level(0.5), "normal")
-  assert.strictEqual(M.level(0.8), "warm")
+// Guards: a reading is tinted warm from 75%, not before, and hot higher up.
+test("readings turn warm at 75%, and hot when higher", () => {
+  assert.strictEqual(M.level(0.74), "normal")
+  assert.strictEqual(M.level(0.75), "warm")
   assert.strictEqual(M.level(0.95), "hot")
   assert.strictEqual(M.tempLevel(90), "hot")
 })
@@ -165,11 +173,15 @@ test("every Text in the plugin's QML is plain text", () => {
   assert.doesNotMatch(qml, /Text\.(RichText|StyledText|AutoText|MarkdownText)/)
 })
 
+// Guards: no text in the panel, including stop and kill messages, asks for a missing translation.
 test("every translation key used in the plugin's QML and Format.js exists in en.json", () => {
   const qml = allQml()
   const en = JSON.parse(fs.readFileSync(path.join(root, "i18n", "en.json"), "utf8"))
   const format = fs.readFileSync(path.join(root, "Format.js"), "utf8")
-  const keys = [...qml.matchAll(/strings\.tn?\("([^"]+)"/g), ...format.matchAll(/fx\.t\("([^"]+)"/g)].map(m => m[1])
+  // Every quoted key in a QML call, as in t(force ? "a" : "b"). showNotice passes its key on to t.
+  const calls = [...qml.matchAll(/(?:strings\.tn?|showNotice)\(([^()]*)\)/g)].map(m => m[1])
+  const keys = calls.flatMap(args => [...args.matchAll(/"([^"]+)"/g)])
+    .concat([...format.matchAll(/fx\.t\("([^"]+)"/g)]).map(m => m[1])
   assert.ok(keys.length > 0)
   for (const k of keys) assert.ok(k in en, `missing i18n key: ${k}`)
 })
