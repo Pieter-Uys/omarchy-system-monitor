@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A **Network** meter shows download and upload speed. It counts your network devices, not VPN, bridge or container interfaces, so nothing is counted twice.
+- A **Network** meter shows download and upload speed, with a small graph of the last minute. It counts your network devices, not VPN, bridge or container interfaces, so nothing is counted twice.
 
 ## 1.1.2
 

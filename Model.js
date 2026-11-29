@@ -6,6 +6,11 @@ var MAX_SAMPLE_LINES = 64
 var MAX_FIELDS = 8
 // How many network interfaces are read from one sample.
 var MAX_INTERFACES = 64
+// The network graph: how many columns, the time each covers in hundredths of a second, and the
+// rate in bytes per second that always fits, so a trickle doesn't fill the graph.
+var GRAPH_COLUMNS = 20
+var GRAPH_COLUMN_TIME = 300
+var GRAPH_FLOOR = 250000
 // The helper lists every process so each program's can be added up; the panel shows the top few.
 var MAX_PROCS = 4000
 var MAX_ROWS = 12
@@ -140,6 +145,34 @@ function netRates(now, prev) {
     up += b.tx - a.tx
   }
   return { netDown: down / seconds, netUp: up / seconds }
+}
+
+// Adds a reading's network rate to the history behind the graph, with the time it covers, and
+// drops what's too old to show. A reading without a rate changes nothing.
+function netHistory(history, prevNet, next) {
+  if (Number.isNaN(next.netDown)) return history
+  var to = next.netCounters.time
+  var kept = history.filter(function(h) { return h.to > to - GRAPH_COLUMNS * GRAPH_COLUMN_TIME })
+  return kept.concat([{ from: prevNet.time, to: to, rate: next.netDown + next.netUp }])
+}
+
+// The graph's column heights, 0 to 1, oldest first. Columns follow the samples' own clock, so
+// an old one keeps its place and height as new samples arrive.
+function netGraph(history) {
+  var rates = Array(GRAPH_COLUMNS).fill(0)
+  if (history.length === 0) return rates
+  var column = function(time) { return Math.floor((time - 1) / GRAPH_COLUMN_TIME) }
+  var oldest = column(history[history.length - 1].to) - GRAPH_COLUMNS + 1
+  for (const h of history) {
+    // A sample fills the column it ends in and any others that start within it, so samples a
+    // column long get one each.
+    var first = Math.min(Math.ceil(h.from / GRAPH_COLUMN_TIME), column(h.to))
+    for (var c = Math.max(first, oldest); c <= column(h.to); c++) {
+      rates[c - oldest] = Math.max(rates[c - oldest], h.rate)
+    }
+  }
+  var top = Math.max(GRAPH_FLOOR, Math.max.apply(null, rates))
+  return rates.map(function(rate) { return rate / top })
 }
 
 // hwmon millidegrees -> °C, rejecting nonsense readings.
@@ -293,7 +326,7 @@ function meter(key, stats) {
       level: level(stats.swapFraction)
     }
   case "network":
-    // A rate has no maximum, so there's nothing for a bar to fill or a level to warn about.
+    // A rate has no maximum, so it has a graph (netGraph) instead of a fill, and no warning level.
     return { visible: true, fraction: Number.NaN, temp: Number.NaN, level: "normal" }
   }
   return { visible: false, fraction: Number.NaN, temp: Number.NaN, level: "normal" }

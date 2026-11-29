@@ -32,6 +32,7 @@ Panel {
   property var stats: Model.reading({}, null)
   property var prevCpu: null
   property var prevNet: null
+  property var netHistory: []
   property var procs: []
   property bool procsLoaded: false
   property bool procListHovered: false
@@ -101,6 +102,7 @@ Panel {
   function onSample(raw, withGpu) {
     var next = Model.reading(Model.parseSample(raw), root.prevCpu, root.prevNet)
     if (next.cpuCounters) root.prevCpu = next.cpuCounters
+    root.netHistory = Model.netHistory(root.netHistory, root.prevNet, next)
     if (next.netCounters) root.prevNet = next.netCounters
     // A sample taken without the GPU keeps the last GPU reading, so the meter doesn't
     // vanish; if the panel is open, read the GPU straight away.
@@ -343,7 +345,7 @@ Panel {
             label: Format.meterLabel(root.fx, modelData, reading.temp)
             value: Format.meterValue(root.fx, modelData, root.stats)
             fraction: reading.fraction
-            showBar: modelData !== "network"
+            heights: modelData === "network" ? Model.netGraph(root.netHistory) : null
             tint: root.levelColor(reading.level)
           }
         }

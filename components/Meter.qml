@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Commons
 
-// A labelled reading, with a bar beneath it unless showBar is off.
+// A labelled reading with a bar beneath it, or a graph of the given heights (0 to 1).
 Column {
   id: meter
   property color foreground: "transparent"
@@ -9,7 +9,7 @@ Column {
   property string label: ""
   property string value: ""
   property real fraction: 0
-  property bool showBar: true
+  property var heights: null
   property color tint: foreground
 
   width: parent.width
@@ -41,18 +41,33 @@ Column {
   }
 
   Item {
-    visible: meter.showBar
     width: parent.width
-    implicitHeight: Style.space(6)
+    implicitHeight: Style.space(meter.heights ? 12 : 6)
 
     Rectangle {
       id: track
       anchors.fill: parent
-      radius: height / 2
+      radius: meter.heights ? Style.space(3) : height / 2
       color: Qt.rgba(meter.foreground.r, meter.foreground.g, meter.foreground.b, 0.12)
     }
 
+    // The graph's columns touch, and stay clear of the track's rounded ends.
+    Repeater {
+      model: meter.heights ? meter.heights.length : 0
+
+      Rectangle {
+        required property int index
+        readonly property real step: (track.width - track.radius * 2) / meter.heights.length
+        x: Math.round(track.radius + index * step)
+        width: Math.round(track.radius + (index + 1) * step) - x
+        anchors.bottom: track.bottom
+        height: track.height * meter.heights[index]
+        color: meter.tint
+      }
+    }
+
     Rectangle {
+      visible: !meter.heights
       anchors.left: track.left
       anchors.verticalCenter: track.verticalCenter
       height: track.height

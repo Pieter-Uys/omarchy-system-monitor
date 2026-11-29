@@ -341,3 +341,46 @@ test("a network counter that drops, appears or is malformed adds nothing", () =>
     ["back with its old counter", "net\t200\twlan0:0:0", "net\t300\teth0:9000000:9000000 wlan0:100:100"]
   ]) assert.deepStrictEqual(netRatesOf(first, ...next), [100, 100], why)
 })
+
+// The graph's heights after samples of [seconds it took, bytes per second down, up], read as the
+// panel does. A null sample is one the helper got wrong.
+function graphOf(...samples) {
+  let prev = null, history = [], time = 0, rx = 0, tx = 0
+  for (const sample of [[0, 0, 0], ...samples]) {
+    if (sample) [time, rx, tx] = [time + sample[0] * 100, rx + sample[0] * sample[1], tx + sample[0] * sample[2]]
+    const r = M.reading(M.parseSample(sample ? `net\t${time}\teth0:${rx}:${tx}` : "net\tjunk\t"), null, prev)
+    history = M.netHistory(history, prev, r)
+    prev = r.netCounters || prev
+  }
+  return Array.from(M.netGraph(history))
+}
+const ends = (...newest) => [...Array(20 - newest.length).fill(0), ...newest]
+
+// Guards: the graph is empty before there is a rate, and a bad sample leaves it as it was.
+test("the network graph starts empty, and a sample without a rate adds nothing", () => {
+  assert.deepStrictEqual(graphOf(), ends())
+  assert.deepStrictEqual(graphOf([3, 250000, 0], null), ends(1))
+})
+
+// Guards: heights show download and upload together, against the peak or the floor.
+test("the network graph scales to its highest rate, but never below the floor", () => {
+  assert.deepStrictEqual(graphOf([3, 300000, 100000], [3, 600000, 200000]), ends(0.5, 1))
+  assert.deepStrictEqual(graphOf([3, 25000, 0], [3, 0, 50000]), ends(0.1, 0.2))
+})
+
+// Guards: the graph covers the last minute, and an older peak stops setting the scale.
+test("the network graph forgets what is over a minute old", () => {
+  const quiet = n => Array(n).fill([3, 125000, 0])
+  assert.deepStrictEqual(graphOf([3, 1000000, 0], ...quiet(19)), [1, ...Array(19).fill(0.125)])
+  assert.deepStrictEqual(graphOf([3, 1000000, 0], ...quiet(20)), Array(20).fill(0.5))
+  const next = { netDown: 0, netUp: 0, netCounters: { time: 6300 } }
+  assert.strictEqual(M.netHistory([{ from: 0, to: 300, rate: 1 }], { time: 6000 }, next).length, 1, "old samples are dropped")
+})
+
+// Guards: any refresh interval draws the same minute.
+test("a network sample fills the columns it covers, and short ones share a column", () => {
+  assert.deepStrictEqual(graphOf([9, 250000, 0]), ends(1, 1, 1))
+  assert.deepStrictEqual(graphOf([500, 250000, 0]), Array(20).fill(1))
+  assert.deepStrictEqual(graphOf([1, 50000, 0], [1, 250000, 0], [1, 0, 0], [3, 50000, 0]), ends(1, 0.2))
+  assert.deepStrictEqual(graphOf([2, 0, 0], [3, 250000, 0], [3, 0, 0]), ends(0, 1, 0))
+})
