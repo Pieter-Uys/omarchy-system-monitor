@@ -38,9 +38,10 @@ function sizeText(fx, kb) {
   return fx.t(z.unit === "GiB" ? "sizeGiB" : "sizeMiB").arg(fx.num(z.value, z.decimals))
 }
 
-// "brave ×32" for a program with several processes, else just its name.
+// "brave ×32" for a program with several processes, else just its name. The name is filled in
+// last, so a %1 or %2 in it isn't taken for a placeholder.
 function groupName(fx, row) {
-  return row.count > 1 ? fx.t("groupName").arg(row.name).arg(fx.num(row.count)) : row.name
+  return row.count > 1 ? fx.t("groupName").replace(/%2/g, fx.num(row.count)).arg(row.name) : row.name
 }
 
 // "CPU · 58°C" when the meter has a temperature, else just its name.

@@ -285,9 +285,10 @@ Panel {
         foreground: root.fg
         fontFamily: root.fontFamily
         confirmText: strings.t(killer.force ? "killForce" : "killStop")
+        // The name is filled in last, so a %1 or %2 in it isn't taken for a placeholder.
         message: killer.target
           ? strings.tn(killer.force ? "killForceConfirm" : "killConfirm", killer.target.members.length)
-            .arg(killer.target.name).arg(Commons.I18n.formatNumber(killer.target.members.length))
+            .replace(/%2/g, Commons.I18n.formatNumber(killer.target.members.length)).arg(killer.target.name)
           : ""
         onOpenedChanged: if (opened) selectedIndex = 0
         onCanceled: killer.cancel()

@@ -62,6 +62,11 @@ mutate "level: warm threshold" Model.js 'fraction >= 0.75' 'fraction >= 0.79'
 mutate "translation: killForceConfirm" i18n/en.json '"killForceConfirm"' '"xkillForceConfirm"'
 mutate "translation: killGone" i18n/en.json '"killGone"' '"xkillGone"'
 mutate "translation: gpuAsleep" i18n/en.json '"gpuAsleep"' '"xgpuAsleep"'
+mutate "groupName: name filled in last" Format.js \
+  '.replace(/%2/g, fx.num(row.count)).arg(row.name)' '.arg(row.name).arg(fx.num(row.count))'
+mutate "stop dialog: name filled in last" Panel.qml \
+  '.replace(/%2/g, Commons.I18n.formatNumber(killer.target.members.length)).arg(killer.target.name)' \
+  '.arg(killer.target.name).arg(Commons.I18n.formatNumber(killer.target.members.length))'
 mutate "gpu_temp: nvidia-smi timeout" lib/sample.sh 'timeout 2 nvidia-smi' 'nvidia-smi'
 # shellcheck disable=SC2016 # The break is literal text, not something to expand here.
 mutate "is_killable: ownership" lib/processes.sh '[[ -O /proc/$1 ]] || return 1' ''

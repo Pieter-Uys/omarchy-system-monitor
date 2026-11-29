@@ -90,3 +90,22 @@ test("uptime picks days and hours, hours and minutes, or minutes", () => {
   assert.strictEqual(F.uptimeText(fx, { days: 0, hours: 0, minutes: 5 }), "5m")
   assert.strictEqual(F.uptimeText(fx, null), "")
 })
+
+// Guards: a program name holding %1 or %2 reads as it is, in the list and in the stop dialog.
+test("placeholders in a program name are never filled in", () => {
+  // The dialog's message is written in Panel.qml, so run that expression itself.
+  const panel = fs.readFileSync(path.join(root, "Panel.qml"), "utf8")
+  ctx.message = /message: (killer\.target\s*\?[\s\S]*?: "")\n/.exec(panel)[1]
+  ctx.Commons = { I18n: { formatNumber: fx.num } }
+  ctx.strings = { tn: (key, n) => n === 1 ? en[key].one : en[key].other }
+  const dialog = (name, n, force) => {
+    ctx.killer = { force, target: { name, members: Array(n).fill({}) } }
+    return vm.runInContext(ctx.message, ctx)
+  }
+  for (const name of ["a%1b", "a%2b", "brave"]) {
+    assert.strictEqual(F.groupName(fx, { name, count: 3 }), `${name} ×3`)
+    assert.strictEqual(dialog(name, 3, false), `Stop ${name} (3 processes)?`)
+    assert.strictEqual(dialog(name, 1, false), `Stop ${name}?`)
+    assert.strictEqual(dialog(name, 3, true), `Force kill ${name} (3 processes)? Unsaved work will be lost.`)
+  }
+})
