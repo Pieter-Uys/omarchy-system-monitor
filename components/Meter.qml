@@ -1,15 +1,16 @@
 import QtQuick
+import QtQuick.Shapes
 import qs.Commons
 
-// A labelled reading with a bar beneath it, or a graph of the given heights (0 to 1).
+// A labelled reading with a graph of its last minute beneath it.
 Column {
   id: meter
   property color foreground: "transparent"
   property string fontFamily: ""
   property string label: ""
   property string value: ""
-  property real fraction: 0
-  property var heights: null
+  // Evenly spaced, oldest first, from 0 to 1. NaN where nothing is known.
+  property var points: []
   property color tint: foreground
 
   width: parent.width
@@ -41,42 +42,57 @@ Column {
   }
 
   Item {
+    id: graph
     width: parent.width
-    implicitHeight: Style.space(meter.heights ? 12 : 6)
+    implicitHeight: Style.space(14)
+
+    readonly property real lineWidth: 1.5
+    property color tint: meter.tint
+    Behavior on tint { ColorAnimation { duration: Style.duration(200) } }
+
+    // The line and the area under it, as SVG paths. They stay clear of the track's corners, and
+    // of its edges by half the line. The curve is flat at each point, so it can't pass 0 or 1.
+    readonly property var paths: {
+      var line = "", firstX = 0, lastX = 0, lastY = 0, count = 0
+      var step = (width - track.radius * 2) / (meter.points.length - 1)
+      for (var i = 0; i < meter.points.length; i++) {
+        if (isNaN(meter.points[i])) continue
+        var x = track.radius + i * step
+        var y = lineWidth / 2 + (1 - meter.points[i]) * (height - lineWidth)
+        var middle = (lastX + x) / 2
+        line += count === 0 ? ["M", x, y].join(" ") : [" C", middle, lastY, middle, y, x, y].join(" ")
+        if (count === 0) firstX = x
+        lastX = x
+        lastY = y
+        count++
+      }
+      if (count < 2) return { line: "", area: "" }
+      return { line: line, area: line + [" L", lastX, height, "L", firstX, height, "Z"].join(" ") }
+    }
 
     Rectangle {
       id: track
       anchors.fill: parent
-      radius: meter.heights ? Style.space(3) : height / 2
+      radius: Style.space(3)
       color: Qt.rgba(meter.foreground.r, meter.foreground.g, meter.foreground.b, 0.12)
     }
 
-    // The graph's columns touch, and stay clear of the track's rounded ends.
-    Repeater {
-      model: meter.heights ? meter.heights.length : 0
+    Shape {
+      anchors.fill: parent
+      preferredRendererType: Shape.CurveRenderer
 
-      Rectangle {
-        required property int index
-        readonly property real step: (track.width - track.radius * 2) / meter.heights.length
-        x: Math.round(track.radius + index * step)
-        width: Math.round(track.radius + (index + 1) * step) - x
-        anchors.bottom: track.bottom
-        height: track.height * meter.heights[index]
-        color: meter.tint
+      ShapePath {
+        strokeWidth: -1
+        fillColor: Qt.rgba(graph.tint.r, graph.tint.g, graph.tint.b, 0.35)
+        PathSvg { path: graph.paths.area }
       }
-    }
 
-    Rectangle {
-      visible: !meter.heights
-      anchors.left: track.left
-      anchors.verticalCenter: track.verticalCenter
-      height: track.height
-      radius: track.radius
-      color: meter.tint
-      width: isNaN(meter.fraction) ? 0 : Math.max(track.height, track.width * Math.max(0, Math.min(1, meter.fraction)))
-
-      Behavior on width { NumberAnimation { duration: Style.duration(240); easing.type: Easing.OutCubic } }
-      Behavior on color { ColorAnimation { duration: Style.duration(200) } }
+      ShapePath {
+        strokeWidth: graph.lineWidth
+        strokeColor: graph.tint
+        fillColor: "transparent"
+        PathSvg { path: graph.paths.line }
+      }
     }
   }
 }

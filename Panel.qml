@@ -32,7 +32,7 @@ Panel {
   property var stats: Model.reading({}, null)
   property var prevCpu: null
   property var prevNet: null
-  property var netHistory: []
+  property var history: []
   property var procs: []
   property bool procsLoaded: false
   property bool procListHovered: false
@@ -102,8 +102,9 @@ Panel {
   function onSample(raw, withGpu) {
     var next = Model.reading(Model.parseSample(raw), root.prevCpu, root.prevNet)
     if (next.cpuCounters) root.prevCpu = next.cpuCounters
-    root.netHistory = Model.netHistory(root.netHistory, root.prevNet, next)
     if (next.netCounters) root.prevNet = next.netCounters
+    // Before any earlier reading is carried over, so the graphs only plot real ones.
+    root.history = Model.addHistory(root.history, next)
     // A sample taken without the GPU keeps the last GPU reading, so the meter doesn't
     // vanish; if the panel is open, read the GPU straight away.
     if (!withGpu) {
@@ -332,7 +333,7 @@ Panel {
         }
 
         // The list never changes, so refreshes update the meters instead of
-        // rebuilding them, which keeps their bars animating.
+        // rebuilding them, which keeps their colours animating.
         Repeater {
           model: Model.METERS
 
@@ -344,8 +345,7 @@ Panel {
             visible: reading.visible
             label: Format.meterLabel(root.fx, modelData, reading.temp)
             value: Format.meterValue(root.fx, modelData, root.stats)
-            fraction: reading.fraction
-            heights: modelData === "network" ? Model.netGraph(root.netHistory) : null
+            points: Model.graph(root.history, modelData)
             tint: root.levelColor(reading.level)
           }
         }

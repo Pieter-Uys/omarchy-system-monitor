@@ -6,10 +6,10 @@ var MAX_SAMPLE_LINES = 64
 var MAX_FIELDS = 8
 // How many network interfaces are read from one sample.
 var MAX_INTERFACES = 64
-// The network graph: how many columns, the time each covers in hundredths of a second, and the
-// rate in bytes per second that always fits, so a trickle doesn't fill the graph.
+// The graphs: how many columns, the seconds each covers, and the network rate in bytes per
+// second that always fits, so a trickle doesn't fill its graph.
 var GRAPH_COLUMNS = 20
-var GRAPH_COLUMN_TIME = 300
+var GRAPH_COLUMN_TIME = 3
 var GRAPH_FLOOR = 250000
 // The helper lists every process so each program's can be added up; the panel shows the top few.
 var MAX_PROCS = 4000
@@ -147,32 +147,38 @@ function netRates(now, prev) {
   return { netDown: down / seconds, netUp: up / seconds }
 }
 
-// Adds a reading's network rate to the history behind the graph, with the time it covers, and
-// drops what's too old to show. A reading without a rate changes nothing.
-function netHistory(history, prevNet, next) {
-  if (Number.isNaN(next.netDown)) return history
-  var to = next.netCounters.time
+// Adds a sample to the history behind the graphs: the time it covers, and what each meter fills
+// to, NaN for one without a reading. Drops what's too old to show.
+function addHistory(history, next) {
+  if (Number.isNaN(next.uptimeSec)) return history
+  var to = next.uptimeSec, values = {}
+  for (const key of METERS) values[key] = meter(key, next).fraction
+  values.network = next.netDown + next.netUp
   var kept = history.filter(function(h) { return h.to > to - GRAPH_COLUMNS * GRAPH_COLUMN_TIME })
-  return kept.concat([{ from: prevNet.time, to: to, rate: next.netDown + next.netUp }])
+  var from = history.length > 0 ? history[history.length - 1].to : to
+  return kept.concat([{ from: from, to: to, values: values }])
 }
 
-// The graph's column heights, 0 to 1, oldest first. Columns follow the samples' own clock, so
-// an old one keeps its place and height as new samples arrive.
-function netGraph(history) {
-  var rates = Array(GRAPH_COLUMNS).fill(0)
-  if (history.length === 0) return rates
+// A meter's graph: one point per column, 0 to 1, oldest first, NaN where nothing is known.
+// Columns follow the machine's uptime, so an old one keeps its place as new samples arrive.
+function graph(history, key) {
+  var points = Array(GRAPH_COLUMNS).fill(Number.NaN)
+  if (history.length === 0) return points
   var column = function(time) { return Math.floor((time - 1) / GRAPH_COLUMN_TIME) }
   var oldest = column(history[history.length - 1].to) - GRAPH_COLUMNS + 1
   for (const h of history) {
+    var value = h.values[key]
+    if (Number.isNaN(value)) continue
     // A sample fills the column it ends in and any others that start within it, so samples a
-    // column long get one each.
+    // column long get one each. Several in one column show the highest.
     var first = Math.min(Math.ceil(h.from / GRAPH_COLUMN_TIME), column(h.to))
     for (var c = Math.max(first, oldest); c <= column(h.to); c++) {
-      rates[c - oldest] = Math.max(rates[c - oldest], h.rate)
+      if (!(points[c - oldest] > value)) points[c - oldest] = value
     }
   }
-  var top = Math.max(GRAPH_FLOOR, Math.max.apply(null, rates))
-  return rates.map(function(rate) { return rate / top })
+  var top = 1
+  if (key === "network") top = points.reduce(function(a, b) { return b > a ? b : a }, GRAPH_FLOOR)
+  return points.map(function(point) { return clamp(point / top, 0, 1) })
 }
 
 // hwmon millidegrees -> °C, rejecting nonsense readings.
@@ -310,7 +316,7 @@ function meter(key, stats) {
       level: worstLevel(level(stats.cpu), tempLevel(stats.cpuTemp)) }
   case "gpu":
     if (stats.gpuAsleep) return { visible: true, fraction: 0, temp: Number.NaN, level: "normal" }
-    // Without a load reading (NVIDIA under nouveau, Intel, radeon), the bar shows temperature.
+    // Without a load reading (NVIDIA under nouveau, Intel, radeon), the graph shows temperature.
     if (Number.isNaN(stats.gpuLoad)) {
       return { visible: !Number.isNaN(stats.gpuTemp), fraction: stats.gpuTemp / 100, temp: Number.NaN, level: tempLevel(stats.gpuTemp) }
     }
@@ -326,7 +332,7 @@ function meter(key, stats) {
       level: level(stats.swapFraction)
     }
   case "network":
-    // A rate has no maximum, so it has a graph (netGraph) instead of a fill, and no warning level.
+    // A rate has no maximum, so it fills nothing and has no warning level; graph scales it.
     return { visible: true, fraction: Number.NaN, temp: Number.NaN, level: "normal" }
   }
   return { visible: false, fraction: Number.NaN, temp: Number.NaN, level: "normal" }

@@ -23,8 +23,8 @@ An Omarchy shell bar widget that shows CPU and memory usage with their icons (or
 
 | | |
 |---|---|
-| **Meters** | CPU, GPU, memory and swap, with the CPU and GPU temperature beside their names (`CPU · 58°C`). Each meter tints when its load or temperature runs hot. With a graphics card, the GPU reading is the card's, not the graphics built into the CPU |
-| **Network** | Download and upload speed over your network devices, with a graph of the two together over the last minute. VPN, bridge and container interfaces aren't counted on their own, because their traffic also passes through a device and would count twice |
+| **Meters** | CPU, GPU, memory and swap, with the CPU and GPU temperature beside their names (`CPU · 58°C`). Each has a graph of the last minute, and tints when its load or temperature runs hot. With a graphics card, the GPU reading is the card's, not the graphics built into the CPU |
+| **Network** | Download and upload speed over your network devices, with one graph of the two together. VPN, bridge and container interfaces aren't counted on their own, because their traffic also passes through a device and would count twice |
 | **System info** | Load average, core count and uptime |
 | **Program list** | The 12 heaviest programs, with each program's processes added up into one row (`brave ×33 · 5.9 GiB`). Click the **CPU** or **Memory** heading to sort by it; memory is the default. Refreshed while the panel is open |
 | **Open btop** | A link at the bottom of the panel opens `btop`, or brings it forward if it's already open |
@@ -106,7 +106,7 @@ omarchy plugin remove io.github.pieter-uys.system-monitor
 
 - When a machine has both a graphics card and graphics built into the CPU, the card is reported.
 - A card that has powered itself down (common on laptops) shows as **Asleep**. It is never woken up just to be read.
-- The GPU is only read while the panel is open, because that is the only place its temperature appears.
+- The GPU is only read while the panel is open, because that is the only place it appears, so its graph has nothing from while it was closed.
 - A reading that is missing or can't be read is left out rather than shown as 0°.
 - Without a recognised sensor, that meter is hidden, and the bar's **Temperature** reading shows a dash.
 

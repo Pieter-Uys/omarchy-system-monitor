@@ -348,18 +348,19 @@ function graphOf(...samples) {
   let prev = null, history = [], time = 0, rx = 0, tx = 0
   for (const sample of [[0, 0, 0], ...samples]) {
     if (sample) [time, rx, tx] = [time + sample[0] * 100, rx + sample[0] * sample[1], tx + sample[0] * sample[2]]
-    const r = M.reading(M.parseSample(sample ? `net\t${time}\teth0:${rx}:${tx}` : "net\tjunk\t"), null, prev)
-    history = M.netHistory(history, prev, r)
+    const r = M.reading(M.parseSample(`uptime\t${time / 100}\n` + (sample ? `net\t${time}\teth0:${rx}:${tx}` : "net\tjunk\t")), null, prev)
+    history = M.addHistory(history, r)
     prev = r.netCounters || prev
   }
-  return Array.from(M.netGraph(history))
+  return Array.from(M.graph(history, "network"))
 }
-const ends = (...newest) => [...Array(20 - newest.length).fill(0), ...newest]
+const ends = (...newest) => [...Array(20 - newest.length).fill(NaN), ...newest]
 
 // Guards: the graph is empty before there is a rate, and a bad sample leaves it as it was.
 test("the network graph starts empty, and a sample without a rate adds nothing", () => {
   assert.deepStrictEqual(graphOf(), ends())
   assert.deepStrictEqual(graphOf([3, 250000, 0], null), ends(1))
+  assert.deepStrictEqual(graphOf([3, 250000, 0], [0, 0, 0]), ends(1), "nor does one in the same column")
 })
 
 // Guards: heights show download and upload together, against the peak or the floor.
@@ -373,8 +374,8 @@ test("the network graph forgets what is over a minute old", () => {
   const quiet = n => Array(n).fill([3, 125000, 0])
   assert.deepStrictEqual(graphOf([3, 1000000, 0], ...quiet(19)), [1, ...Array(19).fill(0.125)])
   assert.deepStrictEqual(graphOf([3, 1000000, 0], ...quiet(20)), Array(20).fill(0.5))
-  const next = { netDown: 0, netUp: 0, netCounters: { time: 6300 } }
-  assert.strictEqual(M.netHistory([{ from: 0, to: 300, rate: 1 }], { time: 6000 }, next).length, 1, "old samples are dropped")
+  const next = { ...M.reading({}, null), uptimeSec: 63 }
+  assert.strictEqual(M.addHistory([{ from: 0, to: 3, values: {} }], next).length, 1, "old samples are dropped")
 })
 
 // Guards: any refresh interval draws the same minute.
@@ -383,4 +384,43 @@ test("a network sample fills the columns it covers, and short ones share a colum
   assert.deepStrictEqual(graphOf([500, 250000, 0]), Array(20).fill(1))
   assert.deepStrictEqual(graphOf([1, 50000, 0], [1, 250000, 0], [1, 0, 0], [3, 50000, 0]), ends(1, 0.2))
   assert.deepStrictEqual(graphOf([2, 0, 0], [3, 250000, 0], [3, 0, 0]), ends(0, 1, 0))
+})
+
+// A meter's newest points after reading samples in order, three seconds apart.
+function pointsOf(key, count, ...samples) {
+  let history = []
+  samples.forEach((sample, i) => {
+    const r = M.reading(M.parseSample(`${sample}\nuptime\t${(i + 1) * 3}`), { idle: 800, total: 800 })
+    history = M.addHistory(history, r)
+  })
+  return Array.from(M.graph(history, key)).slice(-count)
+}
+
+// Guards: each graph plots what its meter fills to, GPU temperature and sleep included.
+test("each graph plots what its meter fills to", () => {
+  const gpu = line => pointsOf("gpu", 1, SAMPLE + "\n" + line)
+  assert.deepStrictEqual(["cpu", "memory", "swap"].flatMap(key => pointsOf(key, 1, SAMPLE)), [0.5, 0.75, 0.75])
+  assert.deepStrictEqual([gpu("gpuload\t37"), gpu(""), pointsOf("gpu", 1, "gpusleep\t1")], [[0.37], [0.44], [0]])
+  assert.deepStrictEqual(pointsOf("swap", 1, "swap\t0\t0"), [0])
+})
+
+// Guards: a reading a sample doesn't have is unknown, not zero, and hides no other meter.
+test("a missing reading leaves a gap in its own graph only", () => {
+  const samples = [SAMPLE, "mem\t100\t50", SAMPLE]
+  assert.deepStrictEqual(pointsOf("gpu", 4, ...samples), [NaN, 0.44, NaN, 0.44])
+  assert.deepStrictEqual(pointsOf("memory", 4, ...samples), [NaN, 0.75, 0.5, 0.75])
+})
+
+// Guards: a reading beyond the meter's range stays inside the track.
+test("graph points stay between 0 and 1", () => {
+  assert.deepStrictEqual(pointsOf("gpu", 2, "gputemp\t120000", "gputemp\t-10000"), [1, 0])
+})
+
+// Guards: a malformed network line costs only the network graph its point.
+test("a malformed network line leaves the other graphs alone", () => {
+  const r = M.reading(M.parseSample("cpu\t900\t1000\nuptime\t3\nnet\tjunk\teth0:9:9"), { idle: 800, total: 800 })
+  const newest = key => Array.from(M.graph(M.addHistory([], r), key)).pop()
+  assert.deepStrictEqual([newest("cpu"), newest("network")], [0.5, NaN])
+  const history = M.addHistory([], r)
+  assert.strictEqual(M.addHistory(history, M.reading({}, null)), history, "a sample without a time changes nothing")
 })
