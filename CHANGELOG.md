@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- A program whose name contains `%1` or `%2` now shows its real name in the list and in the stop dialog.
+
+After updating, restart the shell (`omarchy restart shell`) so it loads the new panel.
+
 ## 1.1.0
 
 - The process list now shows programs, not processes: processes sharing a name are added up into one row, so a browser's dozens of processes read as one line (`brave ×33`). Stopping a program stops all of its processes, with the same confirmation and force-kill steps as before.
