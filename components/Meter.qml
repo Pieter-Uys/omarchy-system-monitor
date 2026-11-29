@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Commons
 
-// A labelled reading, with a bar beneath it unless showBar is off.
+// A labelled reading with a bar beneath it.
 Column {
   id: meter
   property color foreground: "transparent"
@@ -9,7 +9,6 @@ Column {
   property string label: ""
   property string value: ""
   property real fraction: 0
-  property bool showBar: true
   property color tint: foreground
 
   width: parent.width
@@ -41,7 +40,6 @@ Column {
   }
 
   Item {
-    visible: meter.showBar
     width: parent.width
     implicitHeight: Style.space(6)
 

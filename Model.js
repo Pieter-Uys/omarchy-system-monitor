@@ -266,7 +266,7 @@ function tempLevel(c) {
 
 // The panel's meters, in display order. Each key is also its translation key.
 // CPU and GPU carry their temperature in the label, so there's no separate temperature row.
-var METERS = ["cpu", "gpu", "memory", "swap", "network"]
+var METERS = ["cpu", "gpu", "memory", "swap"]
 
 // Whether a meter shows, how full it is, its warning level, and the temperature beside its
 // label (NaN for none). A meter tints for whichever of its load and temperature runs hotter.
@@ -292,9 +292,6 @@ function meter(key, stats) {
       temp: Number.NaN,
       level: level(stats.swapFraction)
     }
-  case "network":
-    // A rate has no maximum, so there's nothing for a bar to fill or a level to warn about.
-    return { visible: true, fraction: Number.NaN, temp: Number.NaN, level: "normal" }
   }
   return { visible: false, fraction: Number.NaN, temp: Number.NaN, level: "normal" }
 }

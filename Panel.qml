@@ -318,9 +318,11 @@ Panel {
             if (up !== "") parts.push(strings.t("uptime") + " " + up)
             return parts.join(" · ")
           }
-          detail: root.stats.load.length > 0
-            ? strings.t("load") + " " + Commons.I18n.formatNumber(root.stats.load[0], 2)
-            : ""
+          detail: {
+            var net = Format.netText(root.fx, root.stats.netDown, root.stats.netUp)
+            if (root.stats.load.length === 0) return net
+            return strings.t("load") + " " + Commons.I18n.formatNumber(root.stats.load[0], 2) + "\n" + net
+          }
           iconComponent: PlainText {
             text: root.chipGlyph
             color: root.fg
@@ -343,7 +345,6 @@ Panel {
             label: Format.meterLabel(root.fx, modelData, reading.temp)
             value: Format.meterValue(root.fx, modelData, root.stats)
             fraction: reading.fraction
-            showBar: modelData !== "network"
             tint: root.levelColor(reading.level)
           }
         }

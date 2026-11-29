@@ -228,7 +228,7 @@ test("programs being stopped stay pinned at the top with live readings", () => {
 })
 
 test("meters keep their order and have translated labels", () => {
-  assert.deepStrictEqual(Array.from(M.METERS), ["cpu", "gpu", "memory", "swap", "network"])
+  assert.deepStrictEqual(Array.from(M.METERS), ["cpu", "gpu", "memory", "swap"])
   const en = JSON.parse(fs.readFileSync(path.join(root, "i18n", "en.json"), "utf8"))
   for (const key of M.METERS) assert.ok(key in en, `missing i18n key: ${key}`)
 })
