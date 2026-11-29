@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- The marketplace update script no longer fetches from GitHub; it only reads commit IDs. The plugin itself is the same as 1.1.1.
+
 ## 1.1.1
 
 - A program whose name contains `%1` or `%2` now shows its real name in the list and in the stop dialog.
