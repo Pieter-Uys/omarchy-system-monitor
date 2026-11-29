@@ -228,7 +228,7 @@ test("programs being stopped stay pinned at the top with live readings", () => {
 })
 
 test("meters keep their order and have translated labels", () => {
-  assert.deepStrictEqual(Array.from(M.METERS), ["cpu", "gpu", "memory", "swap"])
+  assert.deepStrictEqual(Array.from(M.METERS), ["cpu", "gpu", "memory", "swap", "network"])
   const en = JSON.parse(fs.readFileSync(path.join(root, "i18n", "en.json"), "utf8"))
   for (const key of M.METERS) assert.ok(key in en, `missing i18n key: ${key}`)
 })
@@ -300,4 +300,44 @@ test("code the shell runs avoids JavaScript its engine lacks", () => {
   const code = ["Model.js", "Format.js"].map(f => fs.readFileSync(path.join(root, f), "utf8")).join("\n") + "\n" + allQml()
   const withoutComments = code.replace(/\/\/.*$/gm, "")
   assert.doesNotMatch(withoutComments, /\.at\(/)
+})
+
+// Reads net lines in order, as the panel does, and gives the last [download, upload] rates.
+function netRatesOf(...lines) {
+  let prev = null, r
+  for (const line of lines) {
+    r = M.reading(M.parseSample(line), null, prev)
+    prev = r.netCounters || prev
+  }
+  return [r.netDown, r.netUp]
+}
+
+// Guards criteria 1 and 4: rates add up over interfaces, per second, and are zero without any.
+test("network rates total every interface, per second", () => {
+  assert.deepStrictEqual(netRatesOf("net\t100\teth0:0:0 wlan0:50:10", "net\t300\teth0:2000:400 wlan0:1050:210"), [1500, 300])
+  assert.deepStrictEqual(netRatesOf("net\t100\t", "net\t200\t"), [0, 0])
+  const many = n => Array.from({ length: 65 }, (_, i) => `if${i}:${n}:${n}`).join(" ")
+  assert.deepStrictEqual(netRatesOf(`net\t100\t${many(0)}`, `net\t200\t${many(10)}`), [640, 640], "only the first 64 are read")
+})
+
+// Guards criterion 2: there is no rate until two good samples can be compared.
+test("the first network sample, or a bad one, has no rate", () => {
+  assert.deepStrictEqual(netRatesOf("net\t100\teth0:5000:5000"), [NaN, NaN])
+  for (const line of ["net\tjunk\teth0:9:9", "net\t-5\teth0:9:9", "net\t100\teth0:9:9", "cores\t4"]) {
+    assert.deepStrictEqual(netRatesOf("net\t100\teth0:0:0", line), [NaN, NaN], line)
+  }
+  // A bad sample is skipped over, so the next good one still has something to compare with.
+  assert.deepStrictEqual(netRatesOf("net\t100\teth0:0:0", "net\tjunk\teth0:9:9", "net\t300\teth0:2000:400"), [1000, 200])
+})
+
+// Guards criterion 3: a reset or reconnect is never negative or a spike, and hides no other traffic.
+test("a network counter that drops, appears or is malformed adds nothing", () => {
+  const first = "net\t100\teth0:9000000:9000000 wlan0:0:0"
+  for (const [why, ...next] of [
+    ["both drop", "net\t200\teth0:10:10 wlan0:100:100"],
+    ["only received drops", "net\t200\teth0:10:9999999 wlan0:100:100"],
+    ["only sent drops", "net\t200\teth0:9999999:10 wlan0:100:100"],
+    ["malformed", "net\t200\teth0:1e9:9999999 wlan0:100:100"],
+    ["back with its old counter", "net\t200\twlan0:0:0", "net\t300\teth0:9000000:9000000 wlan0:100:100"]
+  ]) assert.deepStrictEqual(netRatesOf(first, ...next), [100, 100], why)
 })

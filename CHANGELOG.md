@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A **Network** meter shows download and upload speed. It counts your network devices, not VPN, bridge or container interfaces, so nothing is counted twice.
+
 ## 1.1.2
 
 - The marketplace update script no longer fetches from GitHub; it only reads commit IDs. The plugin itself is the same as 1.1.1.

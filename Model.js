@@ -4,6 +4,8 @@
 // Bounds for one sample from the helper: how many lines, and fields per line.
 var MAX_SAMPLE_LINES = 64
 var MAX_FIELDS = 8
+// How many network interfaces are read from one sample.
+var MAX_INTERFACES = 64
 // The helper lists every process so each program's can be added up; the panel shows the top few.
 var MAX_PROCS = 4000
 var MAX_ROWS = 12
@@ -39,14 +41,15 @@ function parseSample(raw) {
   return out
 }
 
-// Builds a reading from a fresh sample and the previous raw CPU counters.
-function reading(sample, prevCpu) {
+// Builds a reading from a fresh sample and the previous raw CPU and network counters.
+function reading(sample, prevCpu, prevNet) {
   var r = {
     cpu: NaN, cpuCounters: null,
     memFraction: NaN, memUsedKb: NaN, memTotalKb: NaN,
     swapFraction: NaN, swapUsedKb: NaN, swapTotalKb: NaN,
     load: [], uptimeSec: NaN, cores: 1,
-    cpuTemp: Number.NaN, gpuTemp: Number.NaN, gpuLoad: Number.NaN, gpuAsleep: false
+    cpuTemp: Number.NaN, gpuTemp: Number.NaN, gpuLoad: Number.NaN, gpuAsleep: false,
+    netDown: Number.NaN, netUp: Number.NaN, netCounters: null
   }
 
   if (sample.cpu) {
@@ -60,6 +63,11 @@ function reading(sample, prevCpu) {
         r.cpu = clamp(1 - dIdle / dTotal, 0, 1)
       }
     }
+  }
+
+  if (sample.net) {
+    r.netCounters = netCounters(sample.net)
+    if (r.netCounters && prevNet && r.netCounters.time > prevNet.time) Object.assign(r, netRates(r.netCounters, prevNet))
   }
 
   if (sample.mem) {
@@ -106,6 +114,32 @@ function reading(sample, prevCpu) {
   // A powered-down card is shown as asleep; the helper never wakes it to read it.
   r.gpuAsleep = Number.isNaN(r.gpuTemp) && Number.isNaN(r.gpuLoad) && !!sample.gpusleep && sample.gpusleep[0] === "1"
   return r
+}
+
+// ["<time>", "<name>:<received>:<sent> ..."] -> { time, byName }, or null without a time.
+function netCounters(fields) {
+  var time = toInt(fields[0])
+  if (!(time >= 0)) return null
+  // No prototype, so an interface named "constructor" is just another key.
+  var byName = Object.create(null)
+  for (const entry of String(fields[1] || "").split(" ").slice(0, MAX_INTERFACES)) {
+    var m = /^([^:\s]{1,15}):(\d{1,18}):(\d{1,18})$/.exec(entry)
+    if (m) byName[m[1]] = { rx: toInt(m[2]), tx: toInt(m[3]) }
+  }
+  return { time: time, byName: byName }
+}
+
+// Bytes per second over all interfaces. Each one is compared with itself: if it's new, or a
+// counter dropped, what it moved isn't known, so it adds nothing this time.
+function netRates(now, prev) {
+  var down = 0, up = 0, seconds = (now.time - prev.time) / 100
+  for (const name in now.byName) {
+    var a = prev.byName[name], b = now.byName[name]
+    if (!a || b.rx < a.rx || b.tx < a.tx) continue
+    down += b.rx - a.rx
+    up += b.tx - a.tx
+  }
+  return { netDown: down / seconds, netUp: up / seconds }
 }
 
 // hwmon millidegrees -> °C, rejecting nonsense readings.
@@ -232,7 +266,7 @@ function tempLevel(c) {
 
 // The panel's meters, in display order. Each key is also its translation key.
 // CPU and GPU carry their temperature in the label, so there's no separate temperature row.
-var METERS = ["cpu", "gpu", "memory", "swap"]
+var METERS = ["cpu", "gpu", "memory", "swap", "network"]
 
 // Whether a meter shows, how full it is, its warning level, and the temperature beside its
 // label (NaN for none). A meter tints for whichever of its load and temperature runs hotter.
@@ -258,6 +292,9 @@ function meter(key, stats) {
       temp: Number.NaN,
       level: level(stats.swapFraction)
     }
+  case "network":
+    // A rate has no maximum, so there's nothing for a bar to fill or a level to warn about.
+    return { visible: true, fraction: Number.NaN, temp: Number.NaN, level: "normal" }
   }
   return { visible: false, fraction: Number.NaN, temp: Number.NaN, level: "normal" }
 }

@@ -77,7 +77,7 @@ test("the default sample keeps its keys, order and field shapes", () => {
   assert.strictEqual(r.status, 0)
   assert.strictEqual(r.stderr, "")
   const lines = r.stdout.trimEnd().split("\n").map(l => l.split("\t"))
-  assert.deepStrictEqual(lines.map(l => l[0]), ["cpu", "mem", "swap", "load", "uptime", "cores"])
+  assert.deepStrictEqual(lines.map(l => l[0]), ["cpu", "mem", "swap", "load", "uptime", "cores", "net"])
   assert.deepStrictEqual(lines[5], ["cores", String(CORES)])
   for (const l of lines.slice(0, 3)) {
     assert.strictEqual(l.length, 3)
@@ -402,4 +402,23 @@ test("the CPU's package sensor is preferred, and a missing or garbled reading is
     assert.deepStrictEqual(temps(["--gpu"], fakeSys([{ name: "k10temp", temps: { 1: bad } }, { ...AMD_IGPU, temps: { 1: bad } }])), [], bad)
   }
   assert.deepStrictEqual(temps(["--gpu"], fakeSys([{ name: "k10temp" }, { name: "amdgpu" }])), [])
+})
+
+// Guards criteria 1 and 4: each real device is counted once, and having none is not an error.
+test("network counters cover each interface with a device, and no others", () => {
+  const interfaces = counters => {
+    const sys = fakeSys()
+    for (const [name, value] of Object.entries(counters)) {
+      const dir = path.join(sys, "class", "net", name)
+      fs.mkdirSync(path.join(dir, "statistics"), { recursive: true })
+      if (!/^(lo|wg0|br0)$/.test(name)) fs.mkdirSync(path.join(dir, "device"))
+      for (const f of ["rx_bytes", "tx_bytes"]) if (value) fs.writeFileSync(path.join(dir, "statistics", f), value + "\n")
+    }
+    const r = run([], TOP_OUTPUT, { sys })
+    fs.rmSync(sys, { recursive: true, force: true })
+    assert.strictEqual(r.stderr, "")
+    return /^net\t\d+\t(.*)$/m.exec(r.stdout)[1]
+  }
+  assert.strictEqual(interfaces({ eth0: "10", wlan0: "30", lo: "5", wg0: "7", br0: "8", unreadable: "" }), "eth0:10:10 wlan0:30:30")
+  assert.strictEqual(interfaces({}), "")
 })

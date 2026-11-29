@@ -1,4 +1,4 @@
-# Sampling for bin/system-monitor: CPU, memory, swap, load, uptime, cores and temperatures.
+# Sampling for bin/system-monitor: CPU, memory, swap, load, uptime, cores, network and temperatures.
 
 # Tests point this at a fake sysfs tree; the shell never sets it.
 sys=${SYSTEM_MONITOR_SYS:-/sys}
@@ -29,9 +29,24 @@ sample() {
     }
   ' /proc/stat /proc/meminfo /proc/loadavg /proc/uptime
 
+  net_counters
   cpu_temp
   [[ ${1:-} == --gpu ]] && gpu_temp
   return 0
+}
+
+# Prints "net\t<time>\t<name>:<received>:<sent> ...", in bytes and hundredths of a second, for
+# every network interface backed by a device. Loopback, VPN, bridge and container interfaces
+# aren't: they carry local traffic, or traffic that is counted on a real device too.
+net_counters() {
+  local dev rx tx up list=""
+  for dev in "$sys"/class/net/*; do
+    [[ -e $dev/device ]] || continue
+    { read -r rx < "$dev/statistics/rx_bytes" && read -r tx < "$dev/statistics/tx_bytes"; } 2>/dev/null || continue
+    list+=" ${dev##*/}:$rx:$tx"
+  done
+  read -r up _ < /proc/uptime
+  printf 'net\t%s\t%s\n' "${up/./}" "${list# }"
 }
 
 # Prints "<key>\t<millidegrees>" from a hwmon directory: the first sensor whose label is

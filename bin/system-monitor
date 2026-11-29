@@ -2,7 +2,7 @@
 # Local system readings for the system-monitor bar widget.
 # Reads only /proc and /sys (plus `top` for the process list); never uses the network.
 #
-#   system-monitor          tab-separated sample: cpu, mem, swap, load, uptime, cores, CPU temp
+#   system-monitor          tab-separated sample: cpu, mem, swap, load, uptime, cores, net, CPU temp
 #   system-monitor --gpu    the same plus the GPU temperature (gputemp), or gpusleep if it's powered down
 #   system-monitor --top    every process as:
 #                           proc <pid> <cpu%> <rss-KiB> <killable 0|1> <start-ticks> <name>

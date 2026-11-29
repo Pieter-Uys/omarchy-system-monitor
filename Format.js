@@ -38,6 +38,12 @@ function sizeText(fx, kb) {
   return fx.t(z.unit === "GiB" ? "sizeGiB" : "sizeMiB").arg(fx.num(z.value, z.decimals))
 }
 
+// Whole KB/s below 1 MB/s, else MB/s to one decimal. Network speeds count in thousands, not 1024s.
+function rateText(fx, bytes) {
+  const kb = Math.round(bytes / 1000)
+  return kb < 1000 ? fx.t("rateKB").arg(fx.num(kb)) : fx.t("rateMB").arg(fx.num(bytes / 1000000, 1))
+}
+
 // "brave ×32" for a program with several processes, else just its name. The name is filled in
 // last, so a %1 or %2 in it isn't taken for a placeholder.
 function groupName(fx, row) {
@@ -54,6 +60,8 @@ function meterValue(fx, key, s) {
   if (key === "cpu") return pct(fx, s.cpu)
   if (key === "memory") return memText(fx, s.memUsedKb, s.memTotalKb)
   if (key === "swap") return s.swapTotalKb === 0 ? fx.t("noSwap") : memText(fx, s.swapUsedKb, s.swapTotalKb)
+  if (key === "network" && Number.isNaN(s.netDown)) return DASH
+  if (key === "network") return fx.t("netValue").arg(rateText(fx, s.netDown)).arg(rateText(fx, s.netUp))
   if (s.gpuAsleep) return fx.t("gpuAsleep")
   return Number.isNaN(s.gpuLoad) ? deg(fx, s.gpuTemp) : pct(fx, s.gpuLoad)
 }
