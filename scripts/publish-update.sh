@@ -24,7 +24,10 @@ for tool in gh git node; do
   command -v "$tool" > /dev/null || fail "$tool isn't installed"
 done
 
-manifest() { node -p 'JSON.parse(require("fs").readFileSync(0, "utf8"))[process.argv[1]]' "$1"; }
+manifest() {
+  local field=$1
+  node -p 'JSON.parse(require("fs").readFileSync(0, "utf8"))[process.argv[1]]' "$field"
+}
 id=$(manifest id < manifest.json)
 version=$(manifest version < manifest.json)
 repo=$(manifest homepage < manifest.json)
@@ -49,6 +52,7 @@ listed=$(gh api "repos/$market/contents/registry.json" -H "Accept: application/v
 ' "$repo") || fail "couldn't read the marketplace registry"
 [[ $listed =~ ^[0-9a-f]{40}$ ]] || fail "$repo isn't in the marketplace registry"
 [[ $listed != "$commit" ]] || fail "$version is already listed at this commit"
+git cat-file -e "$listed:manifest.json" 2> /dev/null || fail "the listed commit $listed isn't in this clone; fetch it first"
 listed_version=$(git show "$listed:manifest.json" | manifest version)
 [[ $listed_version != "$version" ]] || fail "$version is already the listed version; bump it"
 
