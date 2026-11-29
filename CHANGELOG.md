@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The panel's header shows download and upload speed under the load. It counts your network devices, not VPN, bridge or container interfaces, so nothing is counted twice.
+- A **Network** meter shows download and upload speed. It counts your network devices, not VPN, bridge or container interfaces, so nothing is counted twice.
 
 ## 1.1.2
 

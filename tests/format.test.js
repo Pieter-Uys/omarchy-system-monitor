@@ -110,10 +110,11 @@ test("placeholders in a program name are never filled in", () => {
   }
 })
 
-// Guards: the header shows a dash before the first rate, zero when idle, and a unit for each rate.
-test("the header shows both network rates, each in KB/s or MB/s", () => {
-  assert.strictEqual(F.netText(fx, NaN, NaN), "Net —")
-  assert.strictEqual(F.netText(fx, 0, 0), "Net ↓0 KB/s ↑0 KB/s")
-  assert.strictEqual(F.netText(fx, 1240000, 36400), "Net ↓1.2 MB/s ↑36 KB/s")
-  assert.strictEqual(F.netText(fx, 999499, 999500), "Net ↓999 KB/s ↑1.0 MB/s")
+// Guards criteria 2, 4 and 5: a dash before the first rate, zero when idle, and sensible units.
+test("the network meter shows both rates in KB/s or MB/s", () => {
+  const value = (netDown, netUp) => F.meterValue(fx, "network", { netDown, netUp, gpuAsleep: true })
+  assert.strictEqual(value(NaN, NaN), "—")
+  assert.strictEqual(value(0, 0), "↓ 0 KB/s  ↑ 0 KB/s")
+  assert.strictEqual(value(1240000, 80400), "↓ 1.2 MB/s  ↑ 80 KB/s")
+  assert.strictEqual(value(999499, 999500), "↓ 999 KB/s  ↑ 1.0 MB/s")
 })

@@ -44,12 +44,6 @@ function rateText(fx, bytes) {
   return kb < 1000 ? fx.t("rateKB").arg(fx.num(kb)) : fx.t("rateMB").arg(fx.num(bytes / 1000000, 1))
 }
 
-// "Net ↓1.2 MB/s ↑36 KB/s", or a dash for the speeds before there is a reading.
-function netText(fx, down, up) {
-  const value = Number.isNaN(down) ? DASH : fx.t("netValue").arg(rateText(fx, down)).arg(rateText(fx, up))
-  return fx.t("net") + " " + value
-}
-
 // "brave ×32" for a program with several processes, else just its name. The name is filled in
 // last, so a %1 or %2 in it isn't taken for a placeholder.
 function groupName(fx, row) {
@@ -66,6 +60,8 @@ function meterValue(fx, key, s) {
   if (key === "cpu") return pct(fx, s.cpu)
   if (key === "memory") return memText(fx, s.memUsedKb, s.memTotalKb)
   if (key === "swap") return s.swapTotalKb === 0 ? fx.t("noSwap") : memText(fx, s.swapUsedKb, s.swapTotalKb)
+  if (key === "network" && Number.isNaN(s.netDown)) return DASH
+  if (key === "network") return fx.t("netValue").arg(rateText(fx, s.netDown)).arg(rateText(fx, s.netUp))
   if (s.gpuAsleep) return fx.t("gpuAsleep")
   return Number.isNaN(s.gpuLoad) ? deg(fx, s.gpuTemp) : pct(fx, s.gpuLoad)
 }
